@@ -35,21 +35,16 @@ void compilation_engine::compile_class() {
     output << "<identifier> " << tokenizer.identifier() << " </identifier>" << std::endl;
     tokenizer.advance();
     write_symbol(output, tokenizer.symbol());
+    tokenizer.advance();
 
-    while (true) {
-        tokenizer.advance();
-        if (tokenizer.get_token_type() == SYMBOL) {
-            write_symbol(output, tokenizer.symbol());
-            output << "</class>" << std::endl;
-            return;
-        }
-        std::string keyword = tokenizer.keyword();
-        if (keyword == "field" || keyword == "static") {
-            compile_class_var_dec();
-        } else if (keyword == "constructor" || keyword == "function" || keyword == "method") {
-            compile_subroutine_dec();
-        }
+    while (tokenizer.get_token_type() != SYMBOL && tokenizer.keyword() == "field" || tokenizer.keyword() == "static") {
+        compile_class_var_dec();
     }
+    while (tokenizer.get_token_type() != SYMBOL) {
+        compile_subroutine_dec();
+    }
+    write_symbol(output, tokenizer.symbol());
+    output << "</class>" << std::endl;
 }
 
 void compilation_engine::compile_class_var_dec() {
@@ -70,6 +65,7 @@ void compilation_engine::compile_class_var_dec() {
         symbol = tokenizer.symbol();
         write_symbol(output, symbol);
     } while (symbol == ',');
+    tokenizer.advance();
     output << "</classVarDec> " << std::endl;
 }
 
@@ -133,6 +129,7 @@ void compilation_engine::compile_subroutine_body() {
     }
     compile_statements();
     write_symbol(output, tokenizer.symbol());
+    tokenizer.advance();
     output << "</subroutineBody>" << std::endl;
 }
 
@@ -241,8 +238,6 @@ void compilation_engine::compile_while() {
     tokenizer.advance();
     output << "</whileStatement>" << std::endl;
 }
-
-#include <stdexcept>
 
 void compilation_engine::compile_do() {
     output << "<doStatement>" << std::endl;
@@ -369,7 +364,6 @@ void compilation_engine::compile_expression_list() {
                 output << "</expressionList>" << std::endl;
                 return;
             } else if (tokenizer.symbol() == ',') {
-                std::cout << tokenizer.symbol() << std::endl;
                 write_symbol(output, tokenizer.symbol());
                 tokenizer.advance();
             }
