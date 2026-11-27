@@ -8,4 +8,8 @@ add_executable(Compiler main.cpp assembler.cpp
         jack_tokenizer.h
         jack_tokenizer.cpp
         compilation_engine.h
-        compilation_engine.cpp)
+        compilation_engine.cpp
+        symbol_table.cpp
+        symbol_table.h
+        vm_writer.cpp
+        vm_writer.h)
