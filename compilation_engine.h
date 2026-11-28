@@ -3,17 +3,18 @@
 
 #include <string>
 #include "jack_tokenizer.h"
+#include "vm_writer.h"
+#include "symbol_table.h"
 
 class compilation_engine {
 public:
-    compilation_engine(std::string inputPath, std::string outputPath);
-    ~compilation_engine();
+    compilation_engine(std::string input_path, std::string output_path);
 private:
     void compile_class();
     void compile_class_var_dec();
     void compile_subroutine_dec();
     void compile_parameter_list();
-    void compile_subroutine_body();
+    void compile_subroutine_body(std::string subroutine_name, std::string subroutine_kind);
     void compile_var_dec();
     void compile_statements();
     void compile_let();
@@ -23,10 +24,13 @@ private:
     void compile_return();
     void compile_expression();
     void compile_term();
-    void compile_expression_list();
+    int compile_expression_list();
 
     jack_tokenizer tokenizer;
-    std::ofstream output;
+    vm_writer writer;
+    symbol_table table;
+    std::string class_name;
+    int label_num;
 };
 
 

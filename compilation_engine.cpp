@@ -18,23 +18,20 @@ void write_symbol(std::ofstream &output, char symbol) {
     }
 }
 
-compilation_engine::compilation_engine(std::string inputPath, std::string outputPath) : tokenizer(inputPath),
-    output(outputPath) {
+compilation_engine::compilation_engine(std::string input_path, std::string output_path) : tokenizer(input_path),
+    writer(output_path), label_num(0) {
     compile_class();
 }
 
-compilation_engine::~compilation_engine() {
-    output.close();
-}
-
 void compilation_engine::compile_class() {
-    output << "<class>" << std::endl;
+    // class
     tokenizer.advance();
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
+    // class_name
     tokenizer.advance();
-    output << "<identifier> " << tokenizer.identifier() << " </identifier>" << std::endl;
+    class_name = tokenizer.identifier();
+    // {
     tokenizer.advance();
-    write_symbol(output, tokenizer.symbol());
+
     tokenizer.advance();
 
     while (tokenizer.get_token_type() != SYMBOL && tokenizer.keyword() == "field" || tokenizer.keyword() == "static") {
@@ -43,120 +40,124 @@ void compilation_engine::compile_class() {
     while (tokenizer.get_token_type() != SYMBOL) {
         compile_subroutine_dec();
     }
-    write_symbol(output, tokenizer.symbol());
-    output << "</class>" << std::endl;
 }
 
 void compilation_engine::compile_class_var_dec() {
-    output << "<classVarDec>" << std::endl;
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
+    // variable kind
+    std::string kind = tokenizer.identifier();
+    if (kind == "field") {
+        kind = "this";
+    }
+    // variable type
+    std::string type;
     tokenizer.advance();
     if (tokenizer.get_token_type() == KEYWORD) {
-        output << "<keyword> " << tokenizer.keyword() << " </keyword> " << std::endl;
+        type =  tokenizer.keyword();
     } else {
-        output << "<identifier> " << tokenizer.identifier() << " </identifier> " << std::endl;
+        type =  tokenizer.identifier();
     }
-    char symbol;
     do {
         tokenizer.advance();
-        output << "<identifier> " << tokenizer.identifier() << " </identifier> " << std::endl;
+        table.define(tokenizer.identifier(), type, kind);
 
         tokenizer.advance();
-        symbol = tokenizer.symbol();
-        write_symbol(output, symbol);
-    } while (symbol == ',');
+    } while (tokenizer.symbol() == ',');
     tokenizer.advance();
-    output << "</classVarDec> " << std::endl;
 }
 
 void compilation_engine::compile_subroutine_dec() {
-    output << "<subroutineDec>" << std::endl;
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
+    table.start_subroutine();
+    // subroutine kind
+    std::string subroutine_kind = tokenizer.keyword();
+    // subroutine type
+    std::string type;
     tokenizer.advance();
     if (tokenizer.get_token_type() == KEYWORD) {
-        output << "<keyword> " << tokenizer.keyword() << " </keyword> " << std::endl;
+        type = tokenizer.keyword();
     } else {
-        output << "<identifier> " << tokenizer.identifier() << " </identifier> " << std::endl;
+        type = tokenizer.identifier();
     }
     tokenizer.advance();
-    output << "<identifier> " << tokenizer.identifier() << " </identifier> " << std::endl;
+    std::string subroutine_name = tokenizer.identifier();
+
+    // (
+    tokenizer.advance();
 
     tokenizer.advance();
-    write_symbol(output, tokenizer.symbol());
-
+    if (subroutine_kind == "method") {
+        table.define("this", class_name, "argument");
+    }
     compile_parameter_list();
 
-    write_symbol(output, tokenizer.symbol());
-
+    // )
     tokenizer.advance();
-    compile_subroutine_body();
 
-    output << "</subroutineDec>" << std::endl;
+    compile_subroutine_body(subroutine_name, subroutine_kind);
 }
 
 void compilation_engine::compile_parameter_list() {
-    output << "<parameterList>" << std::endl;
     while (true) {
-        tokenizer.advance();
         if (tokenizer.get_token_type() == SYMBOL) {
-            char symbol = tokenizer.symbol();
-            if (symbol == ')') {
-                output << "</parameterList>" << std::endl;
+            if (tokenizer.symbol() == ')') {
                 return;
             }
-            write_symbol(output, symbol);
             tokenizer.advance();
         }
+        // parameter type
+        std::string type;
         if (tokenizer.get_token_type() == KEYWORD) {
-            output << "<keyword> " << tokenizer.keyword() << " </keyword> " << std::endl;
+            type = tokenizer.keyword();
         } else {
-            output << "<identifier> " << tokenizer.identifier() << " </identifier> " << std::endl;
+            type = tokenizer.identifier();
         }
         tokenizer.advance();
-        output << "<identifier> " << tokenizer.identifier() << " </identifier> " << std::endl;
+        std::string name = tokenizer.identifier();
+        table.define(name, type, "argument");
+        tokenizer.advance();
     }
 }
 
-void compilation_engine::compile_subroutine_body() {
-    output << "<subroutineBody>" << std::endl;
-    write_symbol(output, tokenizer.symbol());
+void compilation_engine::compile_subroutine_body(std::string subroutine_name, std::string subroutine_kind) {
+    tokenizer.advance();
     while (true) {
-        tokenizer.advance();
         if (tokenizer.keyword() != "var") {
             break;
         }
         compile_var_dec();
     }
+    writer.write_function(class_name + "." + subroutine_name, table.var_count("local"));
+    if (subroutine_kind == "constructor") {
+        writer.write_push("constant", table.var_count("this"));
+        writer.write_call("Memory.alloc", 1);
+        writer.write_pop("pointer", 0);
+    } else if (subroutine_kind == "method") {
+        writer.write_push("argument", 0);
+        writer.write_pop("pointer", 0);
+    }
     compile_statements();
-    write_symbol(output, tokenizer.symbol());
     tokenizer.advance();
-    output << "</subroutineBody>" << std::endl;
 }
 
 void compilation_engine::compile_var_dec() {
-    output << "<varDec>" << std::endl;
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
+    // variable type
+    std::string type;
     tokenizer.advance();
     if (tokenizer.get_token_type() == KEYWORD) {
-        output << "<keyword> " << tokenizer.keyword() << " </keyword> " << std::endl;
+        type =  tokenizer.keyword();
     } else {
-        output << "<identifier> " << tokenizer.identifier() << " </identifier> " << std::endl;
+        type =  tokenizer.identifier();
     }
-    char symbol;
     do {
         tokenizer.advance();
-        output << "<identifier> " << tokenizer.identifier() << " </identifier> " << std::endl;
+        table.define(tokenizer.identifier(), type, "local");
 
         tokenizer.advance();
-        symbol = tokenizer.symbol();
-        write_symbol(output, symbol);
-    } while (symbol == ',');
-    output << "</varDec> " << std::endl;
+    } while (tokenizer.symbol() == ',');
+    tokenizer.advance();
 }
 
 void compilation_engine::compile_statements() {
-    output << "<statements>" << std::endl;
-    while (tokenizer.get_token_type() != SYMBOL || tokenizer.symbol() != '}') {
+    while (tokenizer.get_token_type() != SYMBOL) {
         if (tokenizer.keyword() == "if") {
             compile_if();
         } else if (tokenizer.keyword() == "let") {
@@ -169,205 +170,254 @@ void compilation_engine::compile_statements() {
             compile_return();
         }
     }
-    output << "</statements>" << std::endl;
 }
 
 void compilation_engine::compile_let() {
-    output << "<letStatement>" << std::endl;
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
     tokenizer.advance();
-    output << "<identifier> " << tokenizer.identifier() << " </identifier>" << std::endl;
+    std::string identifier = tokenizer.identifier();
     tokenizer.advance();
-    write_symbol(output, tokenizer.symbol());
     if (tokenizer.symbol() == '[') {
         tokenizer.advance();
+        writer.write_push(table.kind_of(identifier), table.index_of(identifier));
         compile_expression();
-        write_symbol(output, tokenizer.symbol());
+        writer.write_arithmetic("add");
         tokenizer.advance();
-        write_symbol(output, tokenizer.symbol());
+        tokenizer.advance();
+        compile_expression();
+        writer.write_pop("temp", 0);
+        writer.write_pop("pointer", 1);
+        writer.write_push("temp", 0);
+        writer.write_pop("that", 0);
+    } else {
+        tokenizer.advance();
+        compile_expression();
+        writer.write_pop(table.kind_of(identifier), table.index_of(identifier));
     }
     tokenizer.advance();
-    compile_expression();
-    write_symbol(output, tokenizer.symbol());
-    tokenizer.advance();
-    output << "</letStatement>" << std::endl;
 }
 
 void compilation_engine::compile_if() {
-    output << "<ifStatement>" << std::endl;
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
+    int cur_label_num = label_num;
+    label_num++;
     tokenizer.advance();
-    write_symbol(output, tokenizer.symbol());
     tokenizer.advance();
     compile_expression();
-    write_symbol(output, tokenizer.symbol());
-
+    writer.write_arithmetic("not");
     tokenizer.advance();
-    write_symbol(output, tokenizer.symbol());
     tokenizer.advance();
+    writer.write_ifgoto("LABEL" + std::to_string(cur_label_num));
     compile_statements();
-    write_symbol(output, tokenizer.symbol());
 
     tokenizer.advance();
     if (tokenizer.get_token_type() == KEYWORD && tokenizer.keyword() == "else") {
-        output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
+        writer.write_goto("LABEL_ALT" + std::to_string(cur_label_num));
+        writer.write_label("LABEL" + std::to_string(cur_label_num));
         tokenizer.advance();
-        write_symbol(output, tokenizer.symbol());
         tokenizer.advance();
         compile_statements();
-        write_symbol(output, tokenizer.symbol());
         tokenizer.advance();
+        writer.write_label("LABEL_ALT" + std::to_string(cur_label_num));
+    } else {
+        writer.write_label("LABEL" + std::to_string(cur_label_num));
     }
-
-    output << "</ifStatement>" << std::endl;
 }
 
 void compilation_engine::compile_while() {
-    output << "<whileStatement>" << std::endl;
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
+    int cur_label_num = label_num;
+    label_num++;
     tokenizer.advance();
-    write_symbol(output, tokenizer.symbol());
     tokenizer.advance();
+    writer.write_label("LABEL" + std::to_string(cur_label_num));
     compile_expression();
-    write_symbol(output, tokenizer.symbol());
+    writer.write_arithmetic("not");
+    writer.write_ifgoto("LABEL_ALT" + std::to_string(cur_label_num));
     tokenizer.advance();
-    write_symbol(output, tokenizer.symbol());
     tokenizer.advance();
     compile_statements();
-    write_symbol(output, tokenizer.symbol());
+    writer.write_goto("LABEL" + std::to_string(cur_label_num));
+    writer.write_label("LABEL_ALT" + std::to_string(cur_label_num));
     tokenizer.advance();
-    output << "</whileStatement>" << std::endl;
 }
 
 void compilation_engine::compile_do() {
-    output << "<doStatement>" << std::endl;
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
     tokenizer.advance();
-    output << "<identifier> " << tokenizer.identifier() << " </identifier>" << std::endl;
+    std::string identifier = tokenizer.identifier();
     tokenizer.advance();
-    if (tokenizer.symbol() == '.') {
-        write_symbol(output, tokenizer.symbol());
+    if (tokenizer.symbol() == '(') {
+        writer.write_push("pointer", 0);
         tokenizer.advance();
-        output << "<identifier> " << tokenizer.identifier() << " </identifier>" << std::endl;
+        int n_args = compile_expression_list() + 1;
+        writer.write_call(class_name + "." + identifier, n_args);
         tokenizer.advance();
+    } else if (tokenizer.symbol() == '.') {
+        try {
+            std::string function_name = table.type_of(identifier);
+            tokenizer.advance();
+            function_name += "." + tokenizer.identifier();
+            writer.write_push(table.kind_of(identifier), table.index_of(identifier));
+            tokenizer.advance();
+            tokenizer.advance();
+            int n_args = compile_expression_list() + 1;
+            writer.write_call(function_name, n_args);
+            tokenizer.advance();
+        } catch (std::runtime_error &e) {
+            tokenizer.advance();
+            std::string function_name = identifier + "." + tokenizer.identifier();
+            tokenizer.advance();
+            tokenizer.advance();
+            int n_args = compile_expression_list();
+            writer.write_call(function_name, n_args);
+            tokenizer.advance();
+        }
     }
-    write_symbol(output, tokenizer.symbol());
+    writer.write_pop("temp", 0);
     tokenizer.advance();
-    compile_expression_list();
-    write_symbol(output, tokenizer.symbol());
-    tokenizer.advance();
-    write_symbol(output, tokenizer.symbol());
-    tokenizer.advance();
-    output << "</doStatement>" << std::endl;
 }
 
 void compilation_engine::compile_return() {
-    output << "<returnStatement>" << std::endl;
-    output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
     tokenizer.advance();
     if (tokenizer.symbol() != ';') {
         compile_expression();
     }
-    write_symbol(output, tokenizer.symbol());
+    writer.write_return();
     tokenizer.advance();
-    output << "</returnStatement>" << std::endl;
 }
 
-std::unordered_set<char> operators = {
-    '+', '-', '*', '/', '&', '|', '<', '>', '='
+std::unordered_map<char, std::string> operator_arithmetic_map = {
+    {'+', "add"},
+    {'-', "sub"},
+    {'&', "and"},
+    {'|', "or"},
+    {'<', "lt"},
+    {'>', "gt"},
+    {'=', "eq"}
+};
+
+std::unordered_map<char, std::string> operator_function_map = {
+    {'*', "Math.multiply"},
+    {'/', "Math.divide"}
 };
 
 void compilation_engine::compile_expression() {
-    output << "<expression>" << std::endl;
-    // char symbol;
+    compile_term();
     while (true) {
-        compile_term();
         char symbol = tokenizer.symbol();
-        if (!operators.contains(symbol)) {
-            output << "</expression>" << std::endl;
-            return;
-        }
-        write_symbol(output, tokenizer.symbol());
+        if (!(operator_arithmetic_map.contains(symbol) || operator_function_map.contains(symbol))) return;
         tokenizer.advance();
+        compile_term();
+        if (operator_arithmetic_map.contains(symbol)) {
+            writer.write_arithmetic(operator_arithmetic_map[symbol]);
+        } else {
+            writer.write_call(operator_function_map[symbol], 2);
+        }
     }
 }
 
-std::unordered_set<char> symbolsFollowingIdentifier = {'.', '(', '['};
-
 void compilation_engine::compile_term() {
-    output << "<term>" << std::endl;
     switch (tokenizer.get_token_type()) {
         case SYMBOL: {
-            write_symbol(output, tokenizer.symbol());
             if (tokenizer.symbol() == '(') {
                 tokenizer.advance();
                 compile_expression();
-                write_symbol(output, tokenizer.symbol());
                 tokenizer.advance();
-            } else if (tokenizer.symbol() == '-' || tokenizer.symbol() == '~') {
+            } else if (tokenizer.symbol() == '-') {
                 tokenizer.advance();
                 compile_term();
+                writer.write_arithmetic("neg");
+            } else if (tokenizer.symbol() == '~') {
+                tokenizer.advance();
+                compile_term();
+                writer.write_arithmetic("not");
             }
             break;
         }
         case INT_CONST: {
-            output << "<integerConstant> " << tokenizer.int_val() << " </integerConstant>" << std::endl;
+            writer.write_push("constant", tokenizer.int_val());
             tokenizer.advance();
             break;
         }
         case KEYWORD: {
-            output << "<keyword> " << tokenizer.keyword() << " </keyword>" << std::endl;
+            if (tokenizer.keyword() == "true") {
+                writer.write_push("constant", 1);
+                writer.write_arithmetic("neg");
+            } else if (tokenizer.keyword() == "false" || tokenizer.keyword() == "null") {
+                writer.write_push("constant", 0);
+            } else if (tokenizer.keyword() == "this") {
+                writer.write_push("pointer", 0);
+            }
             tokenizer.advance();
             break;
         }
         case IDENTIFIER: {
-            output << "<identifier> " << tokenizer.identifier() << " </identifier>" << std::endl;
+            std::string identifier = tokenizer.identifier();
             tokenizer.advance();
-            if (tokenizer.get_token_type() == SYMBOL && symbolsFollowingIdentifier.contains(tokenizer.symbol())) {
-                char symbol = tokenizer.symbol();
-                write_symbol(output, tokenizer.symbol());
-                if (symbol == '[') {
+            if (tokenizer.get_token_type() == SYMBOL) {
+                if (tokenizer.symbol() == '[') {
+                    writer.write_push(table.kind_of(identifier), table.index_of(identifier));
                     tokenizer.advance();
                     compile_expression();
+                    tokenizer.advance();
+                    writer.write_arithmetic("add");
+                    writer.write_pop("pointer", 1);
+                    writer.write_push("that", 0);
+                } else if (tokenizer.symbol() == '(') {
+                    writer.write_push("pointer", 0);
+                    tokenizer.advance();
+                    int n_args = compile_expression_list() + 1;
+                    writer.write_call(class_name + "." + identifier, n_args);
+                    tokenizer.advance();
+                } else if (tokenizer.symbol() == '.') {
+                    try {
+                        std::string function_name = table.type_of(identifier);
+                        tokenizer.advance();
+                        function_name += "." + tokenizer.identifier();
+                        writer.write_push(table.kind_of(identifier), table.index_of(identifier));
+                        tokenizer.advance();
+                        tokenizer.advance();
+                        int n_args = compile_expression_list() + 1;
+                        writer.write_call(function_name, n_args);
+                        tokenizer.advance();
+                    } catch (std::runtime_error &e) {
+                        tokenizer.advance();
+                        std::string function_name = identifier + "." + tokenizer.identifier();
+                        tokenizer.advance();
+                        tokenizer.advance();
+                        int n_args = compile_expression_list();
+                        writer.write_call(function_name, n_args);
+                        tokenizer.advance();
+                    }
+                } else {
+                    writer.write_push(table.kind_of(identifier), table.index_of(identifier));
                 }
-                if (symbol == '.') {
-                    tokenizer.advance();
-                    output << "<identifier> " << tokenizer.identifier() << " </identifier>" << std::endl;
-                    tokenizer.advance();
-                    write_symbol(output, tokenizer.symbol());
-                    tokenizer.advance();
-                    compile_expression_list();
-                }
-                if (symbol == '(') {
-                    tokenizer.advance();
-                    compile_expression_list();
-                }
-                write_symbol(output, tokenizer.symbol());
-                tokenizer.advance();
             }
             break;
         }
         case STRING_CONST: {
-            output << "<stringConstant> " << tokenizer.string_val() << " </stringConstant>" << std::endl;
+            std::string string_val = tokenizer.string_val();
+            writer.write_push("constant", string_val.size());
+            writer.write_call("String.new", 1);
+            for (int i = 0; i < string_val.size(); i++) {
+                writer.write_push("constant", string_val[i]);
+                writer.write_call("String.appendChar", 2);
+            }
             tokenizer.advance();
             break;
         }
     }
-    output << "</term>" << std::endl;
 }
 
-void compilation_engine::compile_expression_list() {
-    output << "<expressionList>" << std::endl;
+int compilation_engine::compile_expression_list() {
+    int count = 0;
     while (true) {
         if (tokenizer.get_token_type() == SYMBOL) {
-            if (tokenizer.symbol() == ')') {
-                output << "</expressionList>" << std::endl;
-                return;
-            } else if (tokenizer.symbol() == ',') {
-                write_symbol(output, tokenizer.symbol());
+            if (tokenizer.symbol() == ',') {
                 tokenizer.advance();
+            }
+            if (tokenizer.symbol() == ')') {
+                return count;
             }
         }
         compile_expression();
+        count++;
     }
 }

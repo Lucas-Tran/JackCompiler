@@ -26,7 +26,7 @@ void vm_writer::write_goto(std::string label) {
     output << "goto " << label << std::endl;
 }
 
-void vm_writer::write_if(std::string label) {
+void vm_writer::write_ifgoto(std::string label) {
     output << "if-goto " << label << std::endl;
 }
 
@@ -39,5 +39,5 @@ void vm_writer::write_function(std::string name, int n_locals) {
 }
 
 void vm_writer::write_return() {
-
+    output << "return" << std::endl;
 }

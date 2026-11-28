@@ -14,7 +14,7 @@ public:
     void write_arithmetic(std::string command);
     void write_label(std::string label);
     void write_goto(std::string label);
-    void write_if(std::string label);
+    void write_ifgoto(std::string label);
     void write_call(std::string name, int n_args);
     void write_function(std::string name, int n_locals);
     void write_return();

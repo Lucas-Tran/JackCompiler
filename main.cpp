@@ -1,53 +1,58 @@
-// #include <iostream>
-// #include "jack_tokenizer.h"
-//
-// using namespace std;
-//
-// int main() {
-//     // cout << "Enter File Name: ";
-//     // std::string file_name;
-//     // cin >> file_name;
-//
-//     jack_tokenizer tokenizer("Main.jack");
-//     while (tokenizer.had_more_tokens()) {
-//         tokenizer.advance();
-//         token_type type = tokenizer.get_token_type();
-//         switch (type) {
-//             case KEYWORD: {
-//                 std::cout << tokenizer.keyword() << endl;
-//                 break;
-//             }
-//             case SYMBOL: {
-//                 std::cout << tokenizer.symbol() << endl;
-//                 break;
-//             }
-//             case INT_CONST: {
-//                 std::cout << tokenizer.int_val() << endl;
-//                 break;
-//             }
-//             case IDENTIFIER: {
-//                 std::cout << tokenizer.identifier() << endl;
-//                 break;
-//             }
-//             case STRING_CONST: {
-//                 std::cout << tokenizer.string_val() << endl;
-//                 break;
-//             }
-//         }
-//     }
-// }
-#include <iostream>
-#include "compilation_engine.h"
 #include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include "compilation_engine.h"
 
 namespace fs = std::filesystem;
 
-int main() {
-    fs::path dir_path = "Square";
-
-    for (const auto& entry : fs::directory_iterator(dir_path)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".jack") {
-            compilation_engine engine(entry.path().string(), "output/" + entry.path().stem().string() + ".xml");
+int main(int argc, char* argv[]) {
+    try {
+        if (argc <= 1) {
+            throw std::runtime_error("Expecting at least 1 argument!");
         }
+
+        fs::path targetPath(argv[1]);
+        std::error_code ec;
+
+        if (!fs::exists(targetPath, ec)) {
+            throw std::runtime_error("Path does not exist");
+        }
+
+        if (fs::is_regular_file(targetPath, ec)) {
+            if (argc != 2) {
+                throw std::runtime_error("Must have exactly 1 argument! Usage: <program> <path>");
+            }
+            if (targetPath.extension() != ".jack") {
+                throw std::runtime_error("File must be a .jack file!");
+            }
+            compilation_engine engine(targetPath, targetPath.stem().string() + ".out");
+        } else if (fs::is_directory(targetPath, ec)) {
+            if (argc != 3) {
+                throw std::runtime_error("Must have exactly 2 argument! Usage: <program> <path> <output>");
+            }
+            fs::path output_path(argv[2]);
+
+            if (!fs::create_directory(output_path, ec)) {
+                if (ec) {
+                    throw std::runtime_error("Error creating directory: " + ec.message());
+                }
+                throw std::runtime_error("Directory already exists!");
+            }
+
+
+            for (const auto& entry : fs::directory_iterator(targetPath, ec)) {
+                if (entry.is_regular_file(ec) && entry.path().extension() == ".jack") {
+                    compilation_engine engine(entry.path(), output_path.string() + "/" + entry.path().stem().string() + ".vm");
+                }
+            }
+        } else {
+            throw std::runtime_error("Argument is another type (e.g., symlink, socket).");
+        }
+
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << "\n";
+        return 1;
     }
 }
