@@ -375,17 +375,14 @@ namespace VM {
 
     void process_directory(string dir_path, string assem_file_stem) {
         num_local_vars.clear();
+        std::vector<ifstream> files;
         for (filesystem::path entry : filesystem::recursive_directory_iterator(dir_path)) {
             if (entry.extension() == ".vm") {
-                ifstream reader(entry);
-                get_num_local_vars(reader);
+                files.emplace_back(entry);
+                get_num_local_vars(files[size(files) - 1]);
             }
         }
         ofstream writer(assem_file_stem + ".asm");
-
-        int next_static_variable = 16;
-        int call_number = 0;
-        int condition_number = 0;
 
         if (num_local_vars.contains("Sys.init")) {
             writer << "@256" << endl;
@@ -395,13 +392,12 @@ namespace VM {
             Write::call_function(writer, "Sys.init", 0);
         }
 
-        for (filesystem::path entry : filesystem::recursive_directory_iterator(dir_path)) {
-            if (entry.extension() == ".vm") {
-                ifstream reader(entry);
-                static_variable_addresses.clear();
-                translate(reader, writer);
-                reader.close();
-            }
+        for (ifstream& file : files) {
+            file.clear();
+            file.seekg(0, std::ios::beg);
+            static_variable_addresses.clear();
+            translate(file, writer);
+            file.close();
         }
         writer.close();
     }
