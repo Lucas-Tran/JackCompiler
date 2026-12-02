@@ -14,6 +14,7 @@ namespace VM {
     int next_static_variable;
     int call_number;
     int condition_number;
+    int label_num;
     namespace Write {
         namespace Push {
             void get_data_from_location(ofstream &writer, int location) {
@@ -293,7 +294,8 @@ namespace VM {
             } else if (command == "label") {
                 string labelName;
                 stream >> labelName;
-                writer << "(LABEL" << labelName << ")" << endl;
+                writer << "(LABEL" << labelName << label_num << ")" << endl;
+                label_num++;
             } else if (command == "if-goto") {
                 string labelName;
                 stream >> labelName;
@@ -383,6 +385,7 @@ namespace VM {
             }
         }
         ofstream writer(assem_file_stem + ".asm");
+        label_num = 0;
 
         if (num_local_vars.contains("Sys.init")) {
             writer << "@256" << endl;
