@@ -12,4 +12,8 @@ add_executable(JackCompiler main.cpp assembler.cpp
         symbol_table.cpp
         symbol_table.h
         vm_writer.cpp
-        vm_writer.h)
+        vm_writer.h
+        parser.cpp
+        parser.h
+        code_writer.cpp
+        code_writer.h)

@@ -83,11 +83,90 @@
 // }
 //
 // int main(int argc, char* argv[]) {
-//     if (argc != 3) {
-//         throw runtime_error("Must have 2 arguments");
-//     }
-//     std::string asm_dir = argv[1];
-//     std::string bin_file = argv[2];
-//
-//     ASM::process_file(asm_dir, bin_file);
+//     ASM::process_file("Pong.asm", "pong.hack");
 // }
+
+
+#include "parser.h"
+#include "code_writer.h"
+
+namespace ASM {
+    void process_file(std::string input_file_name, std::string output_file_name);
+}
+
+namespace fs = std::filesystem;
+
+void process_vm_file(fs::path path, code_writer& w) {
+    if (path.extension() != ".vm") {
+        return;
+    }
+    parser p(path);
+    w.set_file_name(path);
+    while (p.has_more_commands()) {
+        p.advance();
+        switch (p.command_type()) {
+            case C_ARITHMETIC: {
+                w.write_arithmetic(p.arg1());
+                break;
+            }
+            case C_PUSH:
+            case C_POP: {
+                w.write_push_pop(p.command_type(), p.arg1(), p.arg2());
+                break;
+            }
+            case C_LABEL: {
+                w.write_label(p.arg1());
+                break;
+            }
+            case C_GOTO: {
+                w.write_goto(p.arg1());
+                break;
+            }
+            case C_IF: {
+                w.write_if(p.arg1());
+                break;
+            }
+            case C_FUNCTION: {
+                w.write_function(p.arg1(), p.arg2());
+                break;
+            }
+            case C_RETURN: {
+                w.write_return();
+                break;
+            }
+            case C_CALL: {
+                w.write_call(p.arg1(), p.arg2());
+                break;
+            }
+        }
+    }
+}
+
+int main(int argc, char* argv[]) {
+    fs::path path = argv[1];
+    std::error_code ec;
+
+    code_writer w("tmp.asm");
+    if (fs::is_regular_file(path, ec)) {
+        process_vm_file(path, w);
+    } else if (fs::is_directory(path, ec)) {
+        w.write_init();
+        for (const auto& entry : fs::directory_iterator(path)) {
+            process_vm_file(entry.path(), w);
+        }
+
+        if (const char* home = std::getenv("HOME")) {
+            fs::path os_dir = fs::path(home) / ".nand2tetris" / "os";
+            if (fs::is_directory(os_dir, ec)) {
+                for (const auto& entry : fs::directory_iterator(os_dir)) {
+                    if (entry.is_regular_file() && entry.path().extension() == ".vm") {
+                        process_vm_file(entry.path(), w);
+                    }
+                }
+            }
+        }
+    }
+
+    ASM::process_file("tmp.asm", path.stem().string() + ".hack");
+    fs::remove("tmp.asm");
+}

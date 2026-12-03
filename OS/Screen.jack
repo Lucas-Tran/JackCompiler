@@ -40,7 +40,6 @@ class Screen {
         var int i;
         while (i < 5) {
             if ((Math.getPowerTwo(i + 4) & x) > 0) {
-               let x = x & (~Math.getPowerTwo(i + 4));
                let screenIdx = screenIdx | Math.getPowerTwo(i);
             }
             let y = y + y;
@@ -104,6 +103,24 @@ class Screen {
                     let diff = diff + dy;
                 }
             }
+        }
+        return;
+    }
+
+    function void drawHorizontalLine(int x1, int x2, int yTimes32) {
+        var int i, screenIdx;
+        while (i < 5) {
+            if ((Math.getPowerTwo(i + 4) & x1) > 0) {
+               let screenIdx = screenIdx | Math.getPowerTwo(i);
+            }
+            let i = i + 1;
+        }
+        let screenIdx = screenIdx + yTimes32;
+        let i = x1;
+        while (i < x2) {
+            do Memory.poke(screenIdx, -1);
+            let screenIdx = screenIdx + 1;
+            let i = i + 16;
         }
         return;
     }
